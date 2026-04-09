@@ -1,0 +1,114 @@
+CREATE TABLE clinics (
+    cid VARCHAR(30) PRIMARY KEY,
+    clinic_name VARCHAR(100),
+    city VARCHAR(100),
+    state VARCHAR(100),
+    country VARCHAR(100)
+);
+
+CREATE TABLE customer (
+    uid VARCHAR(30) PRIMARY KEY,
+    name VARCHAR(100),
+    mobile VARCHAR(20)
+);
+
+CREATE TABLE clinic_sales (
+    oid VARCHAR(30) PRIMARY KEY,
+    uid VARCHAR(30),
+    cid VARCHAR(30),
+    amount INT,
+    sale_datetime DATETIME,
+    sales_channel VARCHAR(50),
+    FOREIGN KEY (uid) REFERENCES customer(uid),
+    FOREIGN KEY (cid) REFERENCES clinics(cid)
+);
+
+CREATE TABLE expenses (
+    eid VARCHAR(30) PRIMARY KEY,
+    cid VARCHAR(30),
+    description VARCHAR(255),
+    amount INT,
+    expense_datetime DATETIME,
+    FOREIGN KEY (cid) REFERENCES clinics(cid)
+);
+
+----INSERTION------
+
+INSERT INTO clinics VALUES
+('C1','XYZ Clinic','Hyderabad','Telangana','India'),
+('C2','ABC Clinic','Mumbai','Maharashtra','India');
+
+INSERT INTO customer VALUES
+('U1','John','9000000001'),
+('U2','Alice','9000000002');
+
+INSERT INTO clinic_sales VALUES
+('O1','U1','C1',2000,'2021-11-01','Online'),
+('O2','U2','C1',3000,'2021-11-05','Direct'),
+('O3','U1','C2',1500,'2021-10-10','Online');
+
+INSERT INTO expenses VALUES
+('E1','C1','Rent',1000,'2021-11-02'),
+('E2','C2','Salary',2000,'2021-10-12');
+
+-----QUERIES----
+--Q1--
+---Find the revenue we got from each sales channel in a given year---
+
+SELECT sales_channel,
+SUM(amount) AS revenue
+FROM clinic_sales
+WHERE YEAR(sale_datetime) = 2021
+GROUP BY sales_channel;
+
+---Q2---
+----Find top 10 the most valuable customers for a given year----
+
+SELECT c.uid, c.name,
+SUM(cs.amount) AS total_spent
+FROM customer c
+JOIN clinic_sales cs ON c.uid = cs.uid
+GROUP BY c.uid, c.name
+ORDER BY total_spent DESC;
+
+----Q3----
+-----Find month wise revenue, expense, profit , status (profitable / not-profitable) for a given year---
+
+SELECT 
+MONTH(cs.sale_datetime) AS month,
+SUM(cs.amount) AS revenue,
+COALESCE(SUM(e.amount),0) AS expense,
+SUM(cs.amount) - COALESCE(SUM(e.amount),0) AS profit
+FROM clinic_sales cs
+LEFT JOIN expenses e ON cs.cid = e.cid
+GROUP BY MONTH(cs.sale_datetime);
+
+-----Q4-----
+----For each city find the most profitable clinic for a given month---
+
+SELECT city, cid, clinic_name, profit
+FROM (
+    SELECT cl.city, cl.cid, cl.clinic_name,
+    SUM(cs.amount) - COALESCE(SUM(e.amount),0) AS profit,
+    RANK() OVER (PARTITION BY cl.city ORDER BY SUM(cs.amount) DESC) AS rnk
+    FROM clinics cl
+    JOIN clinic_sales cs ON cl.cid = cs.cid
+    LEFT JOIN expenses e ON cl.cid = e.cid
+    GROUP BY cl.city, cl.cid, cl.clinic_name
+) t
+WHERE rnk = 1;
+
+------Q5------
+-----For each state find the second least profitable clinic for a given month---
+
+SELECT state, cid, clinic_name, profit
+FROM (
+    SELECT cl.state, cl.cid, cl.clinic_name,
+    SUM(cs.amount) - COALESCE(SUM(e.amount),0) AS profit,
+    DENSE_RANK() OVER (PARTITION BY cl.state ORDER BY SUM(cs.amount)) AS rnk
+    FROM clinics cl
+    JOIN clinic_sales cs ON cl.cid = cs.cid
+    LEFT JOIN expenses e ON cl.cid = e.cid
+    GROUP BY cl.state, cl.cid, cl.clinic_name
+) t
+WHERE rnk = 2;
